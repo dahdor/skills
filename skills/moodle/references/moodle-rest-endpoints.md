@@ -10,7 +10,7 @@ Condensed knowledge bank for the `scripts/moodle_cli.py` command in this skill. 
 | `assign` | `mod_assign_get_assignments` | n/a (data is in the list) | `mod_assign_get_submission_status` |
 | `quiz` | `mod_quiz_get_quizzes_by_courses` | `mod_quiz_get_attempt_data` | `mod_quiz_get_user_attempts` |
 | `resource` / `url` / `page` | n/a (content is in `core_course_get_contents[*].modules[*].contents`) | same | n/a |
-| `label` | n/a (label = HTML text in `core_course_get_contents`) | same | n/a |
+| `label` | n/a (not exposed by the REST API; ask the user to paste inline course-page text) | n/a | n/a |
 | `attendance` | `mod_attendance_get_attendances` | `mod_attendance_get_session` | `mod_attendance_get_user_sessions` |
 
 Anything **not** in `core_course_get_contents` is a module that needs its own `mod_*` endpoint.
