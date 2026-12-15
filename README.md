@@ -1,0 +1,31 @@
+# skills
+
+Public [Agent Skills](https://agentskills.io) by dahdor.
+
+## Available skills
+
+| Skill | Purpose |
+| --- | --- |
+| `architecture-for-agents` | Design and review code structure for agents: module boundaries, directory layout, abstractions, validation, types, and naming. |
+| `moodle` | Interact with any Moodle LMS through its REST API: courses, content, assignments, grades, deadlines, announcements, forums, submissions, and token-authenticated resource downloads. |
+
+## Install
+
+Install all skills globally:
+
+```bash
+bunx skills add dahdor/skills -g
+```
+
+Install a single skill:
+
+```bash
+bunx skills add dahdor/skills --skill architecture-for-agents -g
+bunx skills add dahdor/skills --skill moodle -g
+```
+
+Update installed skills:
+
+```bash
+bunx skills update -g
+```
