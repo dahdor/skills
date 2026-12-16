@@ -8,6 +8,7 @@ Public [Agent Skills](https://agentskills.io) by dahdor.
 | --- | --- |
 | `architecture-for-agents` | Design and review code structure for agents: module boundaries, directory layout, abstractions, validation, types, and naming. |
 | `moodle` | Interact with any Moodle LMS through its REST API: courses, content, assignments, grades, deadlines, announcements, forums, submissions, and token-authenticated resource downloads. |
+| `windows-performance-forensics` | Diagnose and fix stutter, bad frame pacing, or low FPS on Windows using PresentMon captures, CPU-vs-GPU bound analysis, kernel/privileged-time accounting, and commit/paging checks. |
 
 ## Install
 
@@ -22,6 +23,7 @@ Install a single skill:
 ```bash
 bunx skills add dahdor/skills --skill architecture-for-agents -g
 bunx skills add dahdor/skills --skill moodle -g
+bunx skills add dahdor/skills --skill windows-performance-forensics -g
 ```
 
 Update installed skills:
