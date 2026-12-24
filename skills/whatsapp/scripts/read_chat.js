@@ -189,8 +189,27 @@ const scrollMain = (mode, amount) => page.evaluate(({ mode: m, amount: dy }) => 
   return { scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight };
 }, { mode, amount });
 
+const downBtn = page.locator('#main button[aria-label*="Scroll to bottom"], #main button[aria-label*="Desplazarse hacia abajo"], #main [role="button"][aria-label*="Scroll to bottom"], #main [role="button"][aria-label*="Desplazarse hacia abajo"]').first();
+if (await downBtn.count() > 0) {
+  await downBtn.click().catch(() => {});
+  await page.waitForTimeout(300);
+}
 await scrollMain("bottom", 0);
-await page.waitForTimeout(500);
+await page.evaluate(() => {
+  const rows = document.querySelectorAll("#main [data-id]");
+  const last = rows[rows.length - 1];
+  if (last) last.scrollIntoView({ block: "end" });
+});
+for (let i = 0; i < 6; i++) {
+  const tailVirt = await page.evaluate(() => {
+    const rows = document.querySelectorAll("#main [data-id]");
+    const last = rows[rows.length - 1];
+    return Boolean(last && last.querySelector('[data-virtualized="true"]'));
+  });
+  if (!tailVirt) break;
+  await page.waitForTimeout(300);
+}
+await page.waitForTimeout(300);
 
 let nextCapId = 1;
 
@@ -225,6 +244,7 @@ const readViewport = (startCapId) => page.evaluate((capStart) => {
   for (const row of rows) {
     const id = row.getAttribute("data-id") || "";
     if (!id) continue;
+    if (row.querySelector('[data-virtualized="true"]')) continue;
     const isOut = Boolean(row.closest(".message-out") || row.querySelector(".message-out"));
     const isIn = Boolean(row.closest(".message-in") || row.querySelector(".message-in"));
     const direction = isOut ? "out" : (isIn ? "in" : "sys");
