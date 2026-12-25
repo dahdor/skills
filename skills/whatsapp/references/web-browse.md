@@ -37,3 +37,7 @@ Options supported on `state.req` / `REQ`:
 ## Binary image capture
 
 Capture WhatsApp photos with Playwright `locator.screenshot({ path: files.path(...) })` (as `scripts/read_chat.js` does). `browse`'s `files.write(name, data)` accepts only UTF-8 text and ignores encoding arguments, while `page.evaluate` caps returned string lengths; `locator.screenshot()` writes valid binary PNGs directly to `files.dir` with zero base64 inflation. Delete temporary captured images once you finish inspecting them.
+
+## Composing multi-line messages
+
+Insert line breaks between paragraphs with `keyboard.press("Shift+Enter")` (twice for a blank line) and `keyboard.insertText(nextParagraph)` before pressing `Enter` to send (`browse execute` does not support `keyboard.down("Shift")`).
