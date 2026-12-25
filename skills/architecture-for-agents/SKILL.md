@@ -1,6 +1,6 @@
 ---
 name: architecture-for-agents
-description: "Load when designing or reviewing the structure of code that agents will read and change: module boundaries, directory layout, abstractions, shared helpers, validation, types and naming. Also when judging Clean Code, hexagonal, DDD, SOLID or layers, or when agents keep missing files or copying bad patterns."
+description: "Architecture reviews, structural refactorings, or /improve-codebase-architecture, and code structure for agent-maintained codebases: module boundaries, feature layout, abstractions, validation, types, naming, Clean Code/hexagonal/DDD/SOLID verdicts, or agents missing cross-cutting files or copying bad patterns."
 ---
 
 # Architecture for agents
