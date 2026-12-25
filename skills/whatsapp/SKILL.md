@@ -10,7 +10,7 @@ This file defines the operating contract for WhatsApp independent of how the age
 ## References
 
 - [`references/web.md`](references/web.md): WhatsApp Web (`web.whatsapp.com`) anatomy, cold-sync readiness, virtualized message history, media blobs, and DOM quirks for any browser tool.
-- [`references/web-browse.md`](references/web-browse.md): `browse`-specific tab reuse, reusable [`scripts/read_chat.js`](scripts/read_chat.js) reader, and binary image capture (load only when driving WhatsApp Web with `browse`).
+- [`references/web-browse.md`](references/web-browse.md): `browse`-specific tab reuse, reusable [`scripts/read_chat.js`](scripts/read_chat.js) reader, binary image capture, and multi-line composition (load only when driving WhatsApp Web with `browse`).
 
 ## Session
 
