@@ -40,7 +40,7 @@ Capture WhatsApp photos with Playwright `locator.screenshot({ path: files.path(.
 
 ## Voice-note extraction
 
-Resolve the exact `OggS` payload by `filehash` (see [`web.md`](web.md)), base64-encode it inside `page.evaluate` (returning in slices for long recordings to stay under `page.evaluate` return limits), write the base64 text with `files.write(...)`, decode to `.ogg` locally for direct audio inspection, and delete the temporary files once done.
+Fetch the decrypted OGG payload (see [`web.md`](web.md)), base64-encode it inside `page.evaluate` (returning in slices for long recordings to stay under `page.evaluate` return limits), write the base64 text with `files.write(...)`, decode to `.ogg` locally for direct audio inspection, and delete the temporary files once done.
 
 ## Composing multi-line messages
 
