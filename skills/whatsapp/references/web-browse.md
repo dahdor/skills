@@ -38,6 +38,10 @@ Options supported on `state.req` / `REQ`:
 
 Capture WhatsApp photos with Playwright `locator.screenshot({ path: files.path(...) })` (as `scripts/read_chat.js` does). `browse`'s `files.write(name, data)` accepts only UTF-8 text and ignores encoding arguments, while `page.evaluate` caps returned string lengths; `locator.screenshot()` writes valid binary PNGs directly to `files.dir` with zero base64 inflation. Delete temporary captured images once you finish inspecting them.
 
+## Voice-note extraction
+
+Fetch the decrypted OGG payload (see [`web.md`](web.md)), base64-encode it inside `page.evaluate` (returning in slices for long recordings to stay under `page.evaluate` return limits), write the base64 text with `files.write(...)`, decode to `.ogg` locally for direct audio inspection, and delete the temporary files once done.
+
 ## Composing multi-line messages
 
 Insert line breaks between paragraphs with `keyboard.press("Shift+Enter")` (twice for a blank line) and `keyboard.insertText(nextParagraph)` before pressing `Enter` to send (`browse execute` does not support `keyboard.down("Shift")`).

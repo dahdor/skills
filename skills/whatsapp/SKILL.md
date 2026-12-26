@@ -1,6 +1,6 @@
 ---
 name: whatsapp
-description: "WhatsApp: read or send chat messages, capture shared images, and navigate chats or groups. Use whenever working in WhatsApp."
+description: "WhatsApp: read or send chat messages, capture shared images or voice notes, and navigate chats or groups. Use whenever working in WhatsApp."
 ---
 
 # WhatsApp
@@ -9,8 +9,8 @@ This file defines the operating contract for WhatsApp independent of how the age
 
 ## References
 
-- [`references/web.md`](references/web.md): WhatsApp Web (`web.whatsapp.com`) anatomy, cold-sync readiness, virtualized message history, media blobs, and DOM quirks for any browser tool.
-- [`references/web-browse.md`](references/web-browse.md): `browse`-specific tab reuse, reusable [`scripts/read_chat.js`](scripts/read_chat.js) reader, binary image capture, and multi-line composition (load only when driving WhatsApp Web with `browse`).
+- [`references/web.md`](references/web.md): WhatsApp Web (`web.whatsapp.com`) anatomy, cold-sync readiness, virtualized message history, media images, voice notes, and DOM quirks for any browser tool.
+- [`references/web-browse.md`](references/web-browse.md): `browse`-specific tab reuse, reusable [`scripts/read_chat.js`](scripts/read_chat.js) reader, binary image and voice-note capture, and multi-line composition (load only when driving WhatsApp Web with `browse`).
 
 ## Session
 
