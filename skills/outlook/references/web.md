@@ -9,7 +9,7 @@ Shared anatomy and UI quirks of Outlook Web (`outlook.cloud.microsoft/mail/`, re
 - **Direct folder URLs:** navigate directly to `/mail/` (Inbox), `/mail/sentitems` (Sent Items), or `/mail/drafts` (Drafts) instead of hunting sidebar folder selectors.
 - **Message list rows:** `[role="option"]` inside the message list listbox; each row's `aria-label` carries unread/draft status, sender, subject, timestamp, and preview text.
 - **Reading and compose pane:** `#ReadingPaneContainerId` (or `[aria-label="Reading Pane"]`).
-- **New mail button:** `button[aria-label="New mail"]`.
+- **New mail button:** `button[aria-label="New mail"] >> nth=0` (Outlook Web's Ribbon split button renders two matching elements, breaking Playwright strict mode without `nth=0`).
 - **Recipient boxes:** `[aria-label="To"][contenteditable="true"]` and `[aria-label="Cc"][contenteditable="true"]` inside the compose pane.
 - **Subject box:** `input[aria-label*="subject" i]` (placeholder `"Add a subject"`).
 - **Message body:** `[aria-label*="Message body" i][contenteditable="true"]` or `[role="textbox"][aria-multiline="true"]`.
