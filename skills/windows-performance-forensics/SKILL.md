@@ -50,7 +50,7 @@ At <5% slack, any single page fault or scheduler slice blows the frame budget. C
 When the user says the whole Windows box feels sluggish (no specific game running), collect an un-elevated snapshot first and bundle all admin-only probes into a single elevated audit script:
 
 - **Un-elevated snapshot:** `Win32_OperatingSystem` (free RAM, commit, pagefile), `Win32_DeviceGuard` (VBS status + `SecurityServicesRunning`), `Win32_Process` cumulative I/O (`ReadOperationCount`, `ReadTransferCount`, `WriteOperationCount` — catches SYSTEM/OEM burners whose CPU reads `0` under un-elevated `Get-Process`), `Get-DnsClientServerAddress` + cold DNS lookup timing across distinct hostnames, and non-MS services (do **not** filter out `C:\Windows\System32\DriverStore\FileRepository\` — OEM services live there).
-- **Single elevated audit pass:** group `Get-MMAgent` (Memory Compression / PageCombining), `Get-MpPreference` (Defender exclusions & CPU cap), `fsutil behavior query` (`disablelastaccess`, `disable8dot3`), `Get-WindowsOptionalFeature -Online`, and `Microsoft-Windows-Diagnostics-Performance/Operational` Event ID 100 (boot time) into one UAC run instead of probing them un-elevated under `SilentlyContinue`.
+- **Single elevated audit pass:** group `Get-MMAgent` (Memory Compression / PageCombining), `Get-MpPreference` (Defender exclusions & CPU cap), `fsutil behavior query` (`disablelastaccess`, `disable8dot3`), `Get-WindowsOptionalFeature -Online`, and `Microsoft-Windows-Diagnostics-Performance/Operational` Event ID 100 (boot time) into one UAC run instead of probing them un-elevated under `SilentlyContinue`. When elevation is unavailable, skip the elevated pass and record those checks as unknown.
 
 ---
 
@@ -100,6 +100,7 @@ Apply only after measuring and identifying the bound. Always separate reversible
 5. **HAGS & per-game priority.** `HwSchMode`: `2` = enabled, `1` = disabled. Set per-game priority cleanly via IFEO `PerfOptions` (`CpuPriorityClass`, `IoPriority`) without injecting into game files.
 6. **Storage, NTFS & DNS hygiene.** Maintain NVMe free space and run `Optimize-Volume -ReTrim`, disable NTFS `lastaccess` / `8dot3` creation on dev volumes, and test cold DNS resolvers if DHCP points to a slow primary resolver.
 7. **Background workload placement.** Offload sustained heavy workloads (builds, VMs, local LLMs) off the interactive box when CPU-bound — see the hypervisor cost trap in [`references/traps.md`](references/traps.md).
+8. **Non-admin workstations.** When elevation is unavailable, apply user-space levers: switch to the high-performance power scheme via `powercfg /setactive` (where available and permitted), disable DWM transparency and animations via `SystemParametersInfoW`/HKCU (largest UI win over RDP or legacy GPUs), set Explorer `FolderType=NotSpecified` to stop media-sniffing stalls, disable unused UWP background apps, demote user-owned background daemons via `PriorityClass`, and apply daemonless Git NTFS settings (see [`references/traps.md`](references/traps.md)).
 
 ---
 
