@@ -21,6 +21,9 @@ Counter-intuitive findings and measurement pitfalls that routinely waste hours o
 | 13 | [Harmless persistent GPU flags](#13-harmless-persistent-gpu-flags) | Chasing ghosts / TDR risk |
 | 14 | [Two displays are not free](#14-two-displays-are-not-free) | Hidden DWM commit + per-frame cost |
 | 15 | [A stale PresentMon session breaks every future capture](#15-a-stale-presentmon-session-breaks-every-future-capture) | Looks like a target failure |
+| 16 | [`git core.fsmonitor=true` regresses in ephemeral shells](#16-git-corefsmonitortrue-regresses-in-ephemeral-shells) | Cold daemon spawn on every command |
+| 17 | [NTFS directory junctions hang recursive disk audits](#17-ntfs-directory-junctions-hang-recursive-disk-audits) | Infinite loops under `%USERPROFILE%` |
+| 18 | [Managed AV/EDR on-access scanning sets a hard latency floor](#18-managed-avedr-on-access-scanning-sets-a-hard-latency-floor) | Unmovable per-process and unlink tax |
 
 ---
 
@@ -143,3 +146,27 @@ Counter-intuitive findings and measurement pitfalls that routinely waste hours o
 **Trap.** A killed capture leaves an orphaned ETW session named `PresentMon` running (`Status: Running`), causing every subsequent capture to produce no CSV while also consuming background resources. Over-narrow stderr filters hide the real error (`a trace session named "PresentMon" is already running`).
 
 **Action.** Always pass `--stop_existing_session`, check leftovers with `logman query -ets | Select-String PresentMon`, and surface tool stderr unfiltered whenever a capture produces no output.
+
+---
+
+## 16. `git core.fsmonitor=true` regresses in ephemeral shells
+
+**Trap.** Enabling `git config --global core.fsmonitor true` speeds up repeated `git status` calls inside a single long-lived terminal, but makes `git status` 2–5× slower across fresh subshells, IDE tasks, or agent runners whose Windows job objects terminate detached `git fsmonitor--daemon` processes on shell exit — paying a cold daemon spawn on every invocation.
+
+**Action.** Benchmark `git status` across fresh subshells rather than warm loops in one shell. Where daemons cannot survive shell exit, unset `core.fsmonitor` and rely on daemonless NTFS gains (`core.fscache`, `core.preloadIndex`, `core.untrackedCache`, `feature.manyFiles`, commit-graph).
+
+---
+
+## 17. NTFS directory junctions hang recursive disk audits
+
+**Trap.** Legacy Windows compatibility junctions under `%USERPROFILE%` (notably `AppData\Local\Application Data` pointing back to `AppData\Local`) create directory cycles. Naive `Get-ChildItem -Recurse` or Python `os.walk` / `is_symlink()` audits follow junctions, stall indefinitely, or exhaust path limits.
+
+**Action.** Skip any entry whose `lstat` attributes include `FILE_ATTRIBUTE_REPARSE_POINT` (`0x400`) — or `FileAttributes.ReparsePoint` in .NET/PowerShell — before descending in every recursive Windows scan.
+
+---
+
+## 18. Managed AV/EDR on-access scanning sets a hard latency floor
+
+**Trap.** On locked-down corporate boxes without elevation, third-party AV/EDR real-time scanners can accumulate terabytes of `Win32_Process` `ReadTransferCount`, imposing a ~150 ms+ process-launch floor and multi-second stalls on bulk small-file deletes (`node_modules`, build trees) that user-space tweaks cannot remove.
+
+**Action.** Inspect `Win32_Process` cumulative I/O early. When an unmodifiable AV/EDR dominates I/O, report its latency floor explicitly and cut file-event churn (reuse shared package caches, disable background watchers, batch shell calls) where user-space wins remain available.
