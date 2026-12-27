@@ -1,4 +1,28 @@
 param([int]$Seconds = 8)
+
+function Format-KernelBurnMetric {
+    param(
+        [Parameter(Mandatory)][string]$Key,
+        [double]$Average,
+        [double]$Maximum
+    )
+    $avg = $Average
+    $max = $Maximum
+    if ($Key -match 'MBytes') {
+        $u = 'MB'
+    } elseif ($Key -match 'Bytes') {
+        $avg = $avg / 1GB
+        $max = $max / 1GB
+        $u = 'GB'
+    } elseif ($Key -match 'Faults') {
+        $u = '/s'
+    } else {
+        $u = '%'
+    }
+    return ("  {0,-44} avg {1,10:N2} {2}   max {3,10:N2} {4}" -f $Key, $avg, $u, $max, $u)
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
 $ErrorActionPreference = 'Continue'
 
 Write-Host ""
@@ -30,14 +54,11 @@ foreach ($s in $c) {
 }
 foreach ($k in ($agg.Keys | Sort-Object)) {
     $m = $agg[$k] | Measure-Object -Average -Maximum
-    $avg = $m.Average; $max = $m.Maximum
-    if ($k -match 'Bytes') { $avg = $avg/1GB; $max = $max/1GB; $u = 'GB' } elseif ($k -match 'MBytes') { $u = 'MB' } elseif ($k -match 'Faults') { $u = '/s' } else { $u = '%' }
-    Write-Host ("  {0,-44} avg {1,10:N2} {2}   max {3,10:N2} {4}" -f $k, $avg, $u, $max, $u)
+    Write-Host (Format-KernelBurnMetric -Key $k -Average $m.Average -Maximum $m.Maximum)
 }
 
 Write-Host ""
 Write-Host "=== is it memory-management thrash? ===" -ForegroundColor Cyan
-$sysCpu = ($agg['_Total\% Processor Time'] | Measure-Object -Average).Average
 $os = Get-CimInstance Win32_OperatingSystem
 $availMB = $os.FreePhysicalMemory/1KB
 $commitUsed = ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory)/1MB
@@ -52,8 +73,6 @@ Write-Host "   - High 'Modified Page List' = dirty pages waiting to be written o
 
 Write-Host ""
 Write-Host "=== biggest RAM holders right now ===" -ForegroundColor Cyan
-$tot = 0
 Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 14 | ForEach-Object {
-    $tot += $_.PagedMemorySize64
     Write-Host ("  {0,8:N0} MB commit  {1,8:N0} MB resident  {2}" -f ($_.PagedMemorySize64/1MB), ($_.WorkingSet64/1MB), $_.ProcessName)
 }

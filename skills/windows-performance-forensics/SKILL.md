@@ -1,185 +1,130 @@
 ---
 name: windows-performance-forensics
-description: Diagnose and fix stutter, bad frame pacing, or low FPS on a Windows machine, especially when games run alongside heavy background load (agents, VMs, browsers, recording, streaming). Use whenever the user says a game stutters, lags, feels choppy, micro-freezes, has bad 1% lows, "bad avg fps", or wants to know why a Windows box is slow while something else is running. Covers frame-time capture with PresentMon, CPU-bound vs GPU-bound determination, kernel/privileged-time analysis, commit-charge and paging pressure, and the specific dead ends that burn hours (GPU power limits when the game is already CPU-bound, process deprioritisation against kernel work, page-fault storms that cost nothing). Windows-only tooling; the reasoning half transfers to Linux.
+description: Diagnose stutter, bad frame pacing, low 1% lows, or sluggishness on Windows — both in games alongside background load and on general desktop/dev machines. Covers PresentMon capture, CPU vs GPU bound, kernel/paging pressure, silent SYSTEM I/O burners, and VBS/HVCI trade-offs.
 ---
 
 # Windows performance forensics
 
-Diagnosing why a Windows machine stutters is mostly a discipline problem, not a tooling
-problem. The tools exist and are cheap. What fails is jumping to a hypothesis and spending
-hours on it, which is exactly what happened the first time this was done on the machine
-this skill came from: several hours went into GPU power limits and thermals on a game that
-turned out to be **CPU-bound with the GPU 53% idle**.
+Capture a baseline before changing anything. Without a "before" measurement you cannot prove which change helped or separate real causes from harmless anomalies.
 
-So the single most important instruction in this skill: **capture a frame-time baseline
-before you change anything.** Without a "before" number you cannot attribute the fix, and
-you will end up unable to tell which of your six changes mattered. That is not a theoretical
-concern — it is the recorded failure mode.
+Read [`references/traps.md`](references/traps.md) before committing to a fix — it holds the counter-intuitive findings that routinely send investigations down dead ends.
 
 ---
 
 ## Step 1: measure before touching anything
 
-Do not read configs, do not check driver settings, do not "just try" a tweak. Capture first.
+### Game stutter / bad FPS
+
+Capture 25 seconds of live gameplay first (passive ETW; zero impact on the game). Confirm the game window is foreground with `scripts/foreground-check.ps1` before touching any display setting.
 
 ```powershell
-# 25s capture of live gameplay. Passive (ETW); it does not affect the game.
 scripts/capture-frame-times.ps1 -Process Game.exe -Seconds 25 -Out C:\tmp\perf\before.csv
+python scripts/analyze-capture.py C:\tmp\perf\before.csv
 ```
 
-PresentMon is required. If missing: `winget install Intel.PresentMon.Console`. The wrapper
-script finds the winget install path automatically.
+PresentMon is required (`winget install Intel.PresentMon.Console`; the wrapper locates winget installs automatically).
 
-Then:
-
-```bash
-python scripts/analyze-capture.py C:\\tmp\\perf\\before.csv
-```
-
-**Have the user playing during the capture.** A menu, a pause screen or an idle desktop
-produces numbers that mean nothing. Also confirm the game window is actually foreground —
-`scripts/foreground-check.ps1` tells you, and it is also the gate you must pass
-before touching anything display-related.
-
-### Read these numbers, in this order
+Read the output in this order:
 
 | Field | What it tells you |
 |---|---|
-| `MsCPUBusy` vs `MsGPUBusy` | **Which side is the bottleneck.** This is the decision that everything else hangs on. |
-| `MsGPUWait` | GPU idle time. Large means frames are waiting on the CPU, not the GPU. |
-| p50 / p95 / p99 / p99.9 | The average is a vanity metric. p99 and p99.9 are what the user calls "stutter". |
+| `MsCPUBusy` vs `MsGPUBusy` | **Which side is bound.** Everything downstream hangs on this. |
+| `MsGPUWait` | GPU idle time; large means frames are waiting on the CPU. |
+| p50 / p95 / p99 / p99.9 | p99 and p99.9 are what the user calls "stutter"; average is a vanity metric. |
 | stddev | Frame-pacing consistency, independent of average. |
-| spike count (>2x median) | Discrete stalls. Report as a percentage of frames. |
-| `Dropped` | If non-zero you have a presentation problem, not a rendering problem. |
-| `PresentMode` | `Hardware: Independent Flip` + `SyncInterval=0` + tearing allowed = the low-latency path. |
+| spike count (>2x median) | Discrete stalls, reported as a percentage of frames. |
+| `Dropped` | Non-zero points to presentation, not rendering. |
+| `PresentMode` | `Hardware: Independent Flip` + `SyncInterval=0` + tearing = low-latency path. |
 
-### Then compute the headroom
+Compute frame headroom next:
 
-This is the number that explains everything downstream and it is easy to skip:
-
-```
+```text
 frame budget = 1000 / target_FPS          (ms)
 slack        = frame budget - MsCPUBusy   (ms)
 ```
 
-If the user runs uncapped at 240 FPS, the budget is 4.167 ms. If `MsCPUBusy` is 3.98 ms,
-there is **4.5% of slack**. At that margin, a single page fault or scheduler slice tips a
-frame over budget, and the game will feel fragile no matter how good the average looks.
+At <5% slack, any single page fault or scheduler slice blows the frame budget. Capping FPS to panel refresh widens slack dramatically, but it changes input-to-photon feel — present the trade-off instead of applying it silently.
 
-Widening the budget (capping FPS to the panel's refresh) is usually the single biggest
-available win. **But it is a feel change and the user's call, not yours** — players often run
-above panel refresh deliberately, because the frame that eventually reaches the display is
-fresher, which reduces input-to-photon latency. Present the tradeoff, do not apply it.
+### General slow desktop / background-load audit
+
+When the user says the whole Windows box feels sluggish (no specific game running), collect an un-elevated snapshot first and bundle all admin-only probes into a single elevated audit script:
+
+- **Un-elevated snapshot:** `Win32_OperatingSystem` (free RAM, commit, pagefile), `Win32_DeviceGuard` (VBS status + `SecurityServicesRunning`), `Win32_Process` cumulative I/O (`ReadOperationCount`, `ReadTransferCount`, `WriteOperationCount` — catches SYSTEM/OEM burners whose CPU reads `0` under un-elevated `Get-Process`), `Get-DnsClientServerAddress` + cold DNS lookup timing across distinct hostnames, and non-MS services (do **not** filter out `C:\Windows\System32\DriverStore\FileRepository\` — OEM services live there).
+- **Single elevated audit pass:** group `Get-MMAgent` (Memory Compression / PageCombining), `Get-MpPreference` (Defender exclusions & CPU cap), `fsutil behavior query` (`disablelastaccess`, `disable8dot3`), `Get-WindowsOptionalFeature -Online`, and `Microsoft-Windows-Diagnostics-Performance/Operational` Event ID 100 (boot time) into one UAC run instead of probing them un-elevated under `SilentlyContinue`.
 
 ---
 
-## Step 2: if CPU-bound, find where the CPU goes
+## Step 2: find where CPU, memory, or I/O goes
 
-A CPU-bound game means the fix is always "free CPU for the game". The question is whose.
+When CPU-bound or sluggish, split total CPU into user, privileged, DPC, and interrupt time and compare against the per-process sum:
 
 ```powershell
 scripts/cpu-accounting.ps1 -Seconds 6
 ```
 
-It splits total CPU into **user vs privileged vs DPC vs interrupt** and sums per-process CPU
-for comparison against the total.
-
-**The gap between the total and the per-process sum is the finding.** If the machine reports
-80% CPU but all processes together only account for 27%, roughly half the CPU is kernel work
-nobody's process is charged for. Chasing individual processes will never explain that.
+**The gap between total CPU and the per-process sum is the finding.** Large unaccounted time is kernel work nobody's user process is charged for.
 
 | Signature | Meaning | Next step |
 |---|---|---|
-| High privileged, low DPC/interrupt | Kernel memory management or scheduler work, **not** a driver | `who-faults.ps1`, check commit/paging |
-| High DPC or interrupt | Driver-level problem (network, storage, GPU) | Look at drivers, not processes |
-| Per-process sum ≈ total | Genuine application CPU | Deprioritise / move the heavy processes |
-| Run queue ≈ 0 with high CPU | **Not idle.** Homogeneous burners on dedicated cores | See traps below |
+| High privileged, low DPC/interrupt | Kernel memory management, hypervisor, or scheduler work | Run `who-faults.ps1` + `kernel-burn.ps1`, check commit/paging and VBS |
+| High DPC or interrupt | Driver-level stall (network, storage, audio, GPU) | Inspect drivers and NIC/audio APO settings |
+| Per-process sum ≈ total | Application CPU | Identify top processes or move heavy workloads |
+| Run queue ≈ 0 with high CPU | Cores saturated by 1-per-core burners (not idle) | Compare per-process sum and privileged split |
 
-Then check memory pressure, which is the most common cause of kernel-side burn:
+Check memory pressure and paging next:
 
 ```powershell
 scripts/who-faults.ps1 -Seconds 6
-scripts/load-report.ps1 -Process Game -Seconds 6     # full picture incl. commit + paging
+scripts/kernel-burn.ps1 -Seconds 6
+scripts/load-report.ps1 -Process Game -Seconds 6
 ```
 
-What matters: **commit charge as a percentage of the limit**, the **Free & Zero Page List**
-size (near-zero means every new allocation evicts something), `Pages Input/sec` (real disk
-reads, expensive) and `Page Reads/sec`. Standby-list hits are cheap and mostly noise.
+Focus on **commit charge %**, **Free & Zero Page List**, **`Pages Input/sec`** and **`Page Reads/sec`** (hard disk faults). Soft/standby fault counts alone are noise.
 
 ---
 
-## Step 3: validate any hypothesis before acting on it
+## Step 3: validate hypotheses before acting
 
-An anomaly is not a cause. The traps file exists because several confident, well-evidenced
-hypotheses turned out to explain nothing.
-
-**The decisive test: if the anomaly persists while the symptom disappears, it was never the
-cause.** That exact test retired a page-fault storm that looked overwhelming on paper.
-
-Read `references/traps.md` before committing to a fix. It is the highest-value file here —
-every entry cost real time to learn, and several are counter-intuitive enough that a
-reasonable person re-derives the wrong conclusion.
+An anomaly is not a cause. **If the anomaly persists while the symptom disappears, it was never the cause.** Check [`references/traps.md`](references/traps.md) before changing settings, and test benchmarks cleanly (warm vs cold DNS, DRAM-less NVMe SLC cache saturation) before attributing gains.
 
 ---
 
-## Step 4: the standard Windows fixes, in order of payoff
+## Step 4: high-payoff Windows fixes
 
-Only after measuring and identifying the bound. Each of these is safe, reversible, and
-does not touch game config or input feel.
+Apply only after measuring and identifying the bound. Always separate reversible zero-trade-off fixes from security/UX trade-offs (ask before changing VBS/HVCI, audio effects, or disabling user-facing tools), and keep a rollback script.
 
-1. **Commit charge / paging.** Find the top committers and reduce them. A game's *committed*
-   bytes can far exceed its resident bytes — that surplus lives in the pagefile and faults
-   back in mid-frame.
-2. **HAGS** (`HwSchMode`: `1` = disabled, `2` = enabled — many sources get this backwards).
-3. **HVCI / Memory Integrity.** 5–15% CPU. Disabling HVCI keeps VBS and therefore WSL2
-   working; you only lose the kernel-integrity layer. This is a security trade — say so
-   explicitly, and note that Windows Security will raise a notification.
-4. **Defender exclusions** for game and launcher paths. Real-time scanning of asset reads
-   causes hitches.
-5. **Per-game CPU priority** via IFEO `PerfOptions` (`CpuPriorityClass`, `IoPriority`).
-   Documented Windows mechanism, no injection, no anti-cheat surface, no game files touched.
-6. **Disk headroom.** A near-full NVMe slows down and constrains pagefile growth.
-7. **Background workload placement.** The largest single lever when the load is real work
-   rather than idle apps — see the VM note in `references/traps.md`.
+1. **Commit charge & Memory Compression.** Cut background Electron/browser committers and verify `Get-MMAgent` (`MemoryCompression = True` when `SysMain` is disabled).
+2. **Silent I/O & background burners.** Check `Win32_Process` cumulative I/O for runaway telemetry/OEM/duplicate services (`InventorySvc`, duplicate `XboxService` GameInput, `SearchIndexer` crawling dev/package trees, OEM updater/telemetry services).
+3. **VBS / HVCI.** Check `Win32_DeviceGuard`. Disabling HVCI alone saves 5–15% CPU while keeping WSL2/VBS. If `VirtualizationBasedSecurityStatus = 2` with `SecurityServicesRunning = {0}` (HVCI already off) and the user does not use WSL2, Hyper-V, or Windows Sandbox, disabling the hypervisor (`bcdedit /set hypervisorlaunchtype off`) removes the remaining root-partition/SLAT tax — state the security/VM trade-off explicitly.
+4. **Defender exclusions & scan CPU cap.** Exclude trusted dev/game/package-cache paths (never `Downloads` or `%TEMP%`) and lower `ScanAvgCPULoadFactor` (e.g. `50 → 25`) while keeping Real-Time Protection enabled.
+5. **HAGS & per-game priority.** `HwSchMode`: `2` = enabled, `1` = disabled. Set per-game priority cleanly via IFEO `PerfOptions` (`CpuPriorityClass`, `IoPriority`) without injecting into game files.
+6. **Storage, NTFS & DNS hygiene.** Maintain NVMe free space and run `Optimize-Volume -ReTrim`, disable NTFS `lastaccess` / `8dot3` creation on dev volumes, and test cold DNS resolvers if DHCP points to a slow primary resolver.
+7. **Background workload placement.** Offload sustained heavy workloads (builds, VMs, local LLMs) off the interactive box when CPU-bound — see the hypervisor cost trap in [`references/traps.md`](references/traps.md).
 
 ---
 
 ## Reporting
 
-The user wants to know what is actually happening, not a list of tweaks. Lead with:
-
-- the measured frame rate and the **1% low**, not the average
-- **which side is bound**, with the numbers that prove it
-- the **headroom calculation** and what it implies
-- what you changed, and honestly what you could **not** attribute
-
-If you change things before capturing a baseline, say so plainly. Claiming credit for an
-unmeasured improvement is worse than admitting the gap.
+Lead with measured numbers rather than a list of tweaks: frame rate + **1% low** (or commit/free RAM/DPC/DNS/boot metrics), which side is bound with proof, headroom calculation, what changed, and honestly what could not be attributed.
 
 ---
 
 ## Scripts
 
-All PowerShell, Windows-only, no admin required except where noted. `-Seconds` is the sample
-window; longer is more reliable.
+All PowerShell scripts are Windows-only and use stock counters (no admin required unless noted). `-Seconds` controls the sample window.
 
 | Script | Purpose |
 |---|---|
-| `capture-frame-times.ps1` | Wraps PresentMon into a CSV. Needs the game running. |
-| `foreground-check.ps1` | Is the game foreground? **Gate before touching display services.** |
-| `analyze-capture.py` | PresentMon CSV → FPS, percentiles, spike count, bound. |
-| `compare-captures.py` | A/B two captures side by side, with deltas. |
+| `capture-frame-times.ps1` | Wraps PresentMon into a CSV (game must be actively played). |
+| `foreground-check.ps1` | Confirms the game window is foreground; gate before touching display services. |
+| `analyze-capture.py` | PresentMon CSV → FPS, percentiles, spike count, CPU vs GPU bound. |
+| `compare-captures.py` | Side-by-side A/B comparison of two captures with deltas. |
 | `load-report.ps1` | Under-load snapshot: memory, paging, CPU, target process, GPU, overlays. |
 | `cpu-accounting.ps1` | User vs privileged vs DPC vs interrupt; per-core; per-process sum. |
-| `who-faults.ps1` | Top page-faulters + live commit trend. |
-| `kernel-burn.ps1` | Memory-management counter breakdown. |
-| `nvdisplay-probe.ps1` | Sustained fault-rate probe for a single suspect process. |
-| `epic-overlay.ps1` | `-Status` / `-Disable` / `-Restore` for the Epic Online Services overlay. |
+| `who-faults.ps1` | Top page-faulters (excluding `_total`/`idle`), live commit trend, MMAgent/compression check. |
+| `kernel-burn.ps1` | Memory-management counters + top RAM committers. |
+| `nvdisplay-probe.ps1` | Sustained fault-rate probe for a single suspect process (use when isolating a display-service spike). |
+| `epic-overlay.ps1` | `-Status` / `-Disable` / `-Restore` for the Epic Online Services overlay (use when overlay hitches appear in PresentMon). |
+| `test-formatters.ps1` | Smoke tests for `who-faults.ps1` and `kernel-burn.ps1` counter parsing and unit scaling. |
 
-`analyze-capture.py` and `compare-captures.py` need Python 3. Everything else is stock
-PowerShell and reads performance counters — no installation.
-
-**Sanity-check the counters.** `\Memory\Available MBytes` has been observed returning a
-flat `0.00` on a machine with 3.8 GB actually available. When a counter disagrees with
-`Win32_OperatingSystem` or with the task manager, trust the other source and say the counter
-is unreliable rather than reporting the impossible number.
+`analyze-capture.py` and `compare-captures.py` require Python 3; all `.ps1` scripts run on stock PowerShell.
