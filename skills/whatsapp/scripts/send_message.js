@@ -195,19 +195,9 @@ if (!eqCi(activeChat, expectedHeader)) {
   };
 }
 
-const priorOutIds = await page.evaluate(() =>
+const priorIds = await page.evaluate(() =>
   [...document.querySelectorAll("#main [data-id]")]
     .filter((el) => !el.parentElement?.closest("[data-id]"))
-    .filter((row) => {
-      const id = row.getAttribute("data-id") || "";
-      return Boolean(
-        row.closest(".message-out") ||
-        row.querySelector(".message-out") ||
-        row.querySelector('[data-icon="tail-out"]') ||
-        id.startsWith("true_") ||
-        row.closest('[data-id^="true_"]')
-      );
-    })
     .map((row) => row.getAttribute("data-id") || "")
     .filter(Boolean)
 );
@@ -247,8 +237,8 @@ let verification = {
 };
 
 while (Date.now() < verifyDeadline) {
-  verification = await page.evaluate(({ sentText, priorIds }) => {
-    const prior = new Set(priorIds);
+  verification = await page.evaluate(({ sentText, priorIds: existingIds }) => {
+    const prior = new Set(existingIds);
     const normWs = (s) => (s || "").replace(/\uFE0F/g, "").replace(/\s+/g, " ").trim();
     const stripFmt = (s) => s.replace(/[*_~`]/g, "");
     const expectedNorm = normWs(sentText);
@@ -265,18 +255,6 @@ while (Date.now() < verifyDeadline) {
     const rows = [...document.querySelectorAll("#main [data-id]")].filter(
       (el) => !el.parentElement?.closest("[data-id]")
     );
-
-    const outRows = rows.filter((row) => {
-      const id = row.getAttribute("data-id") || "";
-      if (!id) return false;
-      return Boolean(
-        row.closest(".message-out") ||
-        row.querySelector(".message-out") ||
-        row.querySelector('[data-icon="tail-out"]') ||
-        id.startsWith("true_") ||
-        row.closest('[data-id^="true_"]')
-      );
-    });
 
     const inspectRow = (row) => {
       const id = row.getAttribute("data-id") || "";
@@ -298,7 +276,7 @@ while (Date.now() < verifyDeadline) {
         .map((el) => (el.getAttribute("aria-label") || "").trim())
         .filter(Boolean);
 
-      const readLabel = labels.find((l) => /\b(read|le[ií]do)\b/i.test(l));
+      const readLabel = labels.find((l) => /\b(read|le[ií]do)\b/i.test(l) && !/\bread\s+more\b/i.test(l));
       const deliveredLabel = labels.find((l) => /\b(delivered|entregado)\b/i.test(l));
       const sentLabel = labels.find((l) => /\b(sent|enviado)\b/i.test(l));
       const pendingLabel = labels.find((l) => /\b(pending|pendiente)\b/i.test(l));
@@ -332,14 +310,17 @@ while (Date.now() < verifyDeadline) {
       };
     };
 
-    for (let i = outRows.length - 1; i >= 0; i--) {
-      const id = outRows[i].getAttribute("data-id") || "";
-      if (prior.has(id)) continue;
-      const res = inspectRow(outRows[i]);
-      if (res) return res;
+    let best = null;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const id = rows[i].getAttribute("data-id") || "";
+      if (!id || prior.has(id)) continue;
+      const res = inspectRow(rows[i]);
+      if (!res) continue;
+      if (res.verified) return res;
+      if (!best) best = res;
     }
 
-    return {
+    return best || {
       verified: false,
       messageId: null,
       delivery: "not_found",
@@ -347,7 +328,7 @@ while (Date.now() < verifyDeadline) {
       meta: "",
       textSnippet: "",
     };
-  }, { sentText: text, priorIds: priorOutIds });
+  }, { sentText: text, priorIds });
 
   if (verification.verified) break;
   await page.waitForTimeout(300);

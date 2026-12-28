@@ -252,12 +252,20 @@ const readViewport = (startCapId) => page.evaluate((capStart) => {
     const id = row.getAttribute("data-id") || "";
     if (!id) continue;
     if (row.querySelector('[data-virtualized="true"]')) continue;
+    const hasDeliveryIndicator = Boolean(
+      row.querySelector('[data-icon="msg-dblcheck"], [data-icon="msg-check"], [data-icon="msg-time"]') ||
+      [...row.querySelectorAll("[aria-label]")].some((el) => {
+        const lbl = (el.getAttribute("aria-label") || "").trim();
+        return /\b(sent|delivered|read|pending|enviado|entregado|le[ií]do|pendiente)\b/i.test(lbl) && !/\bread\s+more\b/i.test(lbl);
+      })
+    );
     const isOut = Boolean(
       row.closest(".message-out") ||
       row.querySelector(".message-out") ||
       row.querySelector('[data-icon="tail-out"]') ||
       id.startsWith("true_") ||
-      row.closest('[data-id^="true_"]')
+      row.closest('[data-id^="true_"]') ||
+      hasDeliveryIndicator
     );
     const isIn = Boolean(
       row.closest(".message-in") ||
