@@ -48,7 +48,12 @@ const getActiveHeader = () => page.evaluate(() => {
   const header = document.querySelector("#main header");
   if (!header) return "";
   const titleEl = header.querySelector("span[title]") || header.querySelector('span[dir="auto"]');
-  return (titleEl?.getAttribute("title") || titleEl?.textContent || "").trim();
+  if (!titleEl) return "";
+  const clone = titleEl.cloneNode(true);
+  for (const img of clone.querySelectorAll("img[alt]")) {
+    img.replaceWith(img.getAttribute("alt") || "");
+  }
+  return (titleEl.getAttribute("title") || "").trim() || (clone.textContent || "").trim();
 });
 
 const listSidebarChats = () => page.evaluate(() => {
@@ -75,7 +80,8 @@ if (!targetChat) {
   };
 }
 
-const eqCi = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase();
+const normTitle = (s) => (s || "").replace(/\uFE0F/g, "").trim().toLowerCase();
+const eqCi = (a, b) => Boolean(a && b) && normTitle(a) === normTitle(b);
 
 const clearSidebarSearch = async () => {
   const searchBox = page.locator('#side [contenteditable="true"][role="textbox"]').first();
@@ -101,7 +107,8 @@ if (!eqCi(activeChat, targetChat)) {
     for (const prev of document.querySelectorAll("[data-wa-target]")) {
       prev.removeAttribute("data-wa-target");
     }
-    const w = wanted.toLowerCase();
+    const norm = (s) => (s || "").replace(/\uFE0F/g, "").trim().toLowerCase();
+    const w = norm(wanted);
     const candidates = [];
     for (const row of document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')) {
       const span = row.querySelector("span[title]");
@@ -110,8 +117,8 @@ if (!eqCi(activeChat, targetChat)) {
       if (title) candidates.push({ span, title });
     }
     const pick =
-      candidates.find((c) => c.title.toLowerCase() === w) ||
-      candidates.find((c) => c.title.toLowerCase().includes(w));
+      candidates.find((c) => norm(c.title) === w) ||
+      candidates.find((c) => norm(c.title).includes(w));
     if (!pick) return null;
     pick.span.setAttribute("data-wa-target", "1");
     return pick.title;
@@ -245,9 +252,33 @@ const readViewport = (startCapId) => page.evaluate((capStart) => {
     const id = row.getAttribute("data-id") || "";
     if (!id) continue;
     if (row.querySelector('[data-virtualized="true"]')) continue;
-    const isOut = Boolean(row.closest(".message-out") || row.querySelector(".message-out"));
-    const isIn = Boolean(row.closest(".message-in") || row.querySelector(".message-in"));
+    const hasDeliveryIndicator = Boolean(
+      row.querySelector('[data-icon="msg-dblcheck"], [data-icon="msg-check"], [data-icon="msg-time"]') ||
+      [...row.querySelectorAll("[aria-label]")].some((el) => {
+        const lbl = (el.getAttribute("aria-label") || "").trim();
+        return /\b(sent|delivered|read|pending|enviado|entregado|le[ií]do|pendiente)\b/i.test(lbl) && !/\bread\s+more\b/i.test(lbl);
+      })
+    );
+    const isOut = Boolean(
+      row.closest(".message-out") ||
+      row.querySelector(".message-out") ||
+      row.querySelector('[data-icon="tail-out"]') ||
+      id.startsWith("true_") ||
+      row.closest('[data-id^="true_"]') ||
+      hasDeliveryIndicator
+    );
+    const isIn = Boolean(
+      row.closest(".message-in") ||
+      row.querySelector(".message-in") ||
+      row.querySelector('[data-icon="tail-in"]') ||
+      id.startsWith("false_") ||
+      row.closest('[data-id^="false_"]')
+    );
     const direction = isOut ? "out" : (isIn ? "in" : "sys");
+
+    const hasAudio = Boolean(
+      row.querySelector('[data-icon="audio-play"], [data-icon="audio-pause"], [aria-label*="Play voice"], [aria-label*="Reproducir mensaje de voz"], audio')
+    );
 
     const preEl = row.querySelector("[data-pre-plain-text]");
     const meta = preEl ? (preEl.getAttribute("data-pre-plain-text") || "").trim() : "";
@@ -289,6 +320,7 @@ const readViewport = (startCapId) => page.evaluate((capStart) => {
       meta,
       text,
       imageCount: rowImgCount,
+      hasAudio,
     });
   }
 
@@ -354,6 +386,7 @@ for (let step = 0; step <= maxScrolls; step++) {
         meta: prev.meta || m.meta,
         text: m.text.length >= prev.text.length ? m.text : prev.text,
         imageCount: Math.max(prev.imageCount, m.imageCount),
+        hasAudio: Boolean(prev.hasAudio || m.hasAudio),
       });
     }
   }
