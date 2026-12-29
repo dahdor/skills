@@ -10,7 +10,7 @@ Shared anatomy and UI quirks of WhatsApp Web for any browser tool (`browse`, Pla
 ## Landmarks and selector hints
 
 - **Sidebar chat list:** `#pane-side`, with chat rows in `[role="listitem"]` or `[role="row"]`; the first `span[title]` in each row is the chat title (later `span[title]` nodes carry last-message previews).
-- **Sidebar search box:** `[contenteditable="true"][role="textbox"]` inside `#side` (commonly `[data-tab="3"]`).
+- **Sidebar search box:** `input[role="textbox"]` (or `input[type="text"]` / `input[type="search"]`, formerly `[contenteditable="true"][role="textbox"]`) inside `#side` (commonly `[data-tab="3"]`); read text via `el.value || el.innerText` so both `<input>` and `contenteditable` builds work.
 - **Active chat header:** `#main header`, with the chat or group title in `span[title]` or `span[dir="auto"]`. Emoji in contact or group names render as `<img alt="…">` and vanish from `innerText`, so check `img[alt]` alongside text when disambiguating contacts that share a prefix.
 - **Virtualized message stream:** the scrollable `div` inside `#main` with `overflow-y: auto | scroll` and `scrollHeight > clientHeight`. Messages live in `[data-id]` elements (`[role="row"]`), marked `.message-in` (incoming) or `.message-out` (outgoing; outbound rows also carry `[data-icon="tail-out"]` or a `true_` `data-id` prefix), with `[data-pre-plain-text]` carrying `"[time, date] Sender: "` and visible text in `span.selectable-text`.
 - **Composer and Send:** `#main footer [contenteditable="true"][role="textbox"]`, with Send button `[data-icon="send"]` / `button[aria-label="Send"]` (localized to the UI language).
