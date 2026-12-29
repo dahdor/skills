@@ -79,13 +79,15 @@ const listSidebarChats = () => page.evaluate(() => {
   return out;
 });
 
+const sidebarSearchSelector = '#side input[role="textbox"], #side [contenteditable="true"][role="textbox"], #side input[type="text"], #side input[type="search"]';
+
 const clearSidebarSearch = async () => {
-  const searchBox = page.locator('#side [contenteditable="true"][role="textbox"]').first();
+  const searchBox = page.locator(sidebarSearchSelector).first();
   if (await searchBox.count() === 0) return;
-  const hasText = await searchBox.evaluate((el) => (el.innerText || "").trim().length > 0);
+  const hasText = await searchBox.evaluate((el) => (el.value || el.innerText || "").trim().length > 0);
   if (!hasText) return;
   const clearBtn = page.locator('#side button[aria-label*="Cancel"], #side button[aria-label*="Clear"], #side button[aria-label*="Cancelar"], #side button[aria-label*="Borrar"], #side [data-icon="x-alt"], #side [data-icon="back"]').first();
-  if (await clearBtn.count() > 0) {
+  if (await clearBtn.count() > 0 && await clearBtn.isVisible().catch(() => false)) {
     await clearBtn.click();
   } else {
     await searchBox.click();
@@ -125,7 +127,7 @@ if (!eqCi(activeChat, targetChat)) {
   let matchedTitle = await markMatchInSidebar(targetChat);
 
   if (!matchedTitle) {
-    const searchBox = page.locator('#side [contenteditable="true"][role="textbox"]').first();
+    const searchBox = page.locator(sidebarSearchSelector).first();
     if (await searchBox.count() > 0) {
       usedSearch = true;
       await searchBox.click();
